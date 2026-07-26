@@ -380,66 +380,12 @@
 
   /* ---- SoundCloud ---- */
 
-  var scApiLoaded = false;
-  var scApiLoading = false;
-  var scApiLoadFailed = false;
-
-  function loadScApi(cb) {
-    if (scApiLoaded && window.SC && window.SC.Widget) {
-      cb();
-      return;
-    }
-    if (scApiLoading) {
-      var wait = setInterval(function () {
-        if (scApiLoaded && window.SC && window.SC.Widget) {
-          clearInterval(wait);
-          cb();
-        }
-      }, 100);
-      return;
-    }
-    scApiLoading = true;
-    var attempts = 0;
-    var maxAttempts = 3;
-
-    function tryLoad() {
-      attempts++;
-      var tag = document.createElement("script");
-      tag.src = "https://w.soundcloud.com/player/api.js";
-      tag.onload = function () {
-        var wait = setInterval(function () {
-          if (window.SC && window.SC.Widget) {
-            scApiLoaded = true;
-            scApiLoading = false;
-            clearInterval(wait);
-            cb();
-          } else if (attempts >= maxAttempts) {
-            scApiLoading = false;
-            scApiLoadFailed = true;
-            cb();
-          }
-        }, 100);
-      };
-      tag.onerror = function () {
-        if (attempts >= maxAttempts) {
-          scApiLoading = false;
-          scApiLoadFailed = true;
-          cb();
-        } else {
-          tryLoad();
-        }
-      };
-      document.body.appendChild(tag);
-    }
-
-    tryLoad();
-  }
-
-function showSoundCloudUI(url, autoPlay) {
+  function showSoundCloudUI(url, autoPlay) {
     transportRow.hidden = false;
     volumeRow.hidden = false;
     queueInfo.textContent = "";
     setPlayIcon();
+    nowPlaying.textContent = "Cargando reproductor...";
 
     function buildEmbedUrl(u, autoPlay) {
       return (
@@ -452,10 +398,57 @@ function showSoundCloudUI(url, autoPlay) {
       );
     }
 
-    function bindAllEvents(widget) {
-      widget.bind(SC.Widget.Events.PLAY, function () {
+    loadScApi(function () {
+      if (window.SC && window.SC.Widget && typeof SC.Widget === "function") {
+        initScWidget(url, autoPlay);
+      } else {
+        createIframe(url, autoPlay);
+      }
+    });
+  }
+
+  function initScWidget(url, autoPlay) {
+    nowPlaying.textContent = "Cargando reproductor...";
+
+    if (scWidgetFrame.parentNode) {
+      scWidgetFrame.src = "about:blank";
+    }
+
+    var wrap = scEmbedWrap;
+    wrap.innerHTML = "";
+
+    var frame = document.createElement("iframe");
+    frame.title = "Reproductor de SoundCloud";
+    frame.scrolling = "no";
+    frame.frameBorder = "no";
+    frame.allow = "autoplay";
+    frame.style.cssText = "width:100%;height:100%;border:none;";
+    wrap.appendChild(frame);
+    scWidgetFrame = frame;
+    wrap.classList.remove("stage-hidden");
+
+    initSCWidgetInstance(frame, autoPlay);
+  }
+
+  function initSCWidgetInstance(frame, shouldAutoPlay) {
+    nowPlaying.textContent = "Cargando reproductor...";
+    try {
+      var w = SC.Widget(frame);
+      var scWidget = w;
+      var scWidgetReady = true;
+      var scWidgetInited = true;
+
+      w.bind(SC.Widget.Events.READY, function () {
+        w.setVolume(Number(volumeSlider.value));
+        updateVolumePct(Number(volumeSlider.value));
+        if (shouldAutoPlay) {
+          w.play();
+        }
+      });
+
+      w.bind(SC.Widget.Events.PLAY, function () {
         setPauseIcon();
-        widget.getCurrentSound(function (sound) {
+        w.getCurrentSound(function (sound) {
           if (sound) {
             var artist = sound.user ? sound.user.username : "";
             var title = sound.title || "";
@@ -465,109 +458,61 @@ function showSoundCloudUI(url, autoPlay) {
           }
         });
       });
-      widget.bind(SC.Widget.Events.PAUSE, function () {
+
+      w.bind(SC.Widget.Events.PAUSE, function () {
         setPlayIcon();
       });
-      widget.bind(SC.Widget.Events.FINISH, function () {
+
+      w.bind(SC.Widget.Events.FINISH, function () {
         setPlayIcon();
       });
-      widget.bind(SC.Widget.Events.ERROR, function () {
+
+      w.bind(SC.Widget.Events.ERROR, function () {
         nowPlaying.textContent = "Error al reproducir";
         setPlayIcon();
       });
+    } catch (e) {
+      nowPlaying.textContent = "Error al inicializar widget: " + e.message;
+      createIframe(undefined, shouldAutoPlay);
     }
+  }
 
-    function createNewIframe(src) {
-      var wrap = document.getElementById("sc-embed-wrap");
-      wrap.innerHTML = "";
-      var frame = document.createElement("iframe");
-      frame.title = "Reproductor de SoundCloud";
-      frame.scrolling = "no";
-      frame.frameBorder = "no";
-      frame.allow = "autoplay";
-      frame.style.cssText = "width:100%;height:100%;border:none;";
-      wrap.appendChild(frame);
-      scWidgetFrame = frame;
-      wrap.classList.remove("stage-hidden");
-      return frame;
-    }
+  function createIframe(src, autoPlay) {
+    transportRow.hidden = false;
+    volumeRow.hidden = false;
+    queueInfo.textContent = "";
+    setPlayIcon();
 
-    function initWidget(frame, shouldAutoPlay) {
-      nowPlaying.textContent = "Inicializando widget...";
-      try {
-        var w = SC.Widget(frame);
-        w.bind(SC.Widget.Events.READY, function () {
-          scWidget = w;
-          scWidgetReady = true;
-          scWidgetInited = true;
-          w.setVolume(Number(volumeSlider.value));
-          updateVolumePct(Number(volumeSlider.value));
-          bindAllEvents(w);
-          if (shouldAutoPlay) {
-            w.play();
-          }
-        });
-      } catch (e) {
-        nowPlaying.textContent = "Error: " + e.message;
-      }
-    }
+    var wrap = scEmbedWrap;
+    wrap.innerHTML = "";
 
-    function switchViaPostMessage(newUrl, shouldAutoPlay) {
-      nowPlaying.textContent = "Cambiando playlist...";
-      try {
-        scWidgetFrame.contentWindow.postMessage(
-          {
-            event: "command",
-            method: "load",
-            url: newUrl,
-            autoPlay: shouldAutoPlay,
-          },
-          "https://w.soundcloud.com"
-        );
-      } catch (e) {
-        nowPlaying.textContent = "Error al cambiar la URL";
-      }
-    }
+    var frame = document.createElement("iframe");
+    frame.id = "sc-widget";
+    frame.title = "Reproductor de SoundCloud";
+    frame.scrolling = "no";
+    frame.frameBorder = "no";
+    frame.allow = "autoplay";
+    frame.style.cssText = "width:100%;height:100%;border:none;";
+    wrap.appendChild(frame);
+    scWidgetFrame = frame;
+    wrap.classList.remove("stage-hidden");
 
-    function setupIframe(src) {
-      nowPlaying.textContent = "Cargando reproductor...";
-      var frame;
-      if (scWidgetFrame && scWidgetFrame.parentNode) {
-        frame = scWidgetFrame;
-        frame.src = src;
-      } else {
-        frame = createNewIframe(src);
-      }
-      frame.onload = function () {
-        if (scApiLoaded && window.SC && window.SC.Widget) {
-          initWidget(frame, autoPlay);
-        } else {
-          nowPlaying.textContent = url
-            ? "Reproductor listo (controles del reproductor)"
-            : "Nada sonando todavía";
-        }
-      };
-    }
+    nowPlaying.textContent = src
+      ? "Reproductor listo (controles del reproductor)"
+      : "Nada sonando todavía";
 
-    loadScApi(function () {
-      nowPlaying.textContent = "Cargando reproductor...";
+    frame.src = buildEmbedUrl(src, autoPlay);
+  }
 
-      if (scWidget && scWidgetInited && scWidgetFrame && scWidgetFrame.parentNode) {
-        switchViaPostMessage(url, autoPlay);
-        return;
-      }
-
-      if (scApiLoadFailed || !(window.SC && window.SC.Widget)) {
-        setupIframe(buildEmbedUrl(url, autoPlay));
-        return;
-      }
-
-      var src = buildEmbedUrl(url, autoPlay);
-      createNewIframe(src);
-      scWidgetFrame.onload = function () {
-        initWidget(scWidgetFrame, autoPlay);
-      };
-    });
+  function buildEmbedUrl(u, autoPlay) {
+    return (
+      "https://w.soundcloud.com/player/" +
+      "?url=" + encodeURIComponent(u) +
+      "&auto_play=" + (autoPlay ? "true" : "false") +
+      "&show_artwork=false" +
+      "&show_user=false" +
+      "&show_reposts=false"
+    );
   }
 
   function scPostMessage(method, data) {
