@@ -333,7 +333,7 @@
   var musicAddBtn = document.getElementById("music-add-btn");
   var playerEmptyState = document.getElementById("player-empty-state");
   var scEmbedWrap = document.getElementById("sc-embed-wrap");
-  var scWidgetFrame = document.getElementById("sc-widget");
+  var scWidgetFrame = null;
   var transportRow = document.getElementById("transport-row");
   var volumeRow = document.getElementById("volume-row");
   var prevBtn = document.getElementById("prev-btn");
@@ -366,7 +366,7 @@
     if (!scWidgetFrame || !scWidgetFrame.contentWindow) return;
     try {
       var msg = JSON.stringify({ method: method, value: value });
-      scWidgetFrame.contentWindow.postMessage(msg, "https://w.soundcloud.com");
+      scWidgetFrame.contentWindow.postMessage(msg, "*");
     } catch (e) { /* ignore */ }
   }
 
@@ -381,12 +381,17 @@
     );
   }
 
+  var scCurrentUrl = null;
+  var widgetReady = false;
+  var scPendingAutoPlay = false;
+
   function showSoundCloudUI(url, autoPlay) {
     transportRow.hidden = false;
     volumeRow.hidden = false;
     queueInfo.textContent = "";
-    setPlayIcon();
-    nowPlaying.textContent = "Cargando reproductor...";
+    scCurrentUrl = url;
+    widgetReady = false;
+    scPendingAutoPlay = autoPlay;
 
     var wrap = scEmbedWrap;
     wrap.innerHTML = "";
@@ -395,6 +400,9 @@
     frame.title = "Reproductor de SoundCloud";
     frame.scrolling = "no";
     frame.frameBorder = "no";
+    if (navigator.userAgent.indexOf("Firefox") === -1) {
+      frame.allow = "autoplay; encrypted-media";
+    }
     frame.style.cssText = "width:100%;height:100%;border:none;";
     wrap.appendChild(frame);
     scWidgetFrame = frame;
@@ -404,27 +412,50 @@
     frame.src = buildEmbedUrl(url, autoPlay);
 
     frame.addEventListener("load", function () {
-      nowPlaying.textContent = "Reproductor listo";
       scPostMessage("setVolume", Number(volumeSlider.value));
       updateVolumePct(Number(volumeSlider.value));
     });
   }
 
   window.addEventListener("message", function (e) {
-    if (!scWidgetFrame || e.source !== scWidgetFrame.contentWindow) return;
+    if (e.origin.indexOf("soundcloud.com") === -1) return;
     var data;
     try { data = JSON.parse(e.data); } catch (err) { return; }
     if (!data || !data.method) return;
     switch (data.method) {
       case "play":
+        isPlaying = true;
         setPauseIcon();
+        scPostMessage("getCurrentSound");
         break;
       case "pause":
       case "finish":
+        isPlaying = false;
         setPlayIcon();
         break;
       case "ready":
+        widgetReady = true;
+        nowPlaying.textContent = "Reproductor listo";
         scPostMessage("setVolume", Number(volumeSlider.value));
+        if (scPendingAutoPlay) {
+          isPlaying = true;
+          setPauseIcon();
+          scPostMessage("getCurrentSound");
+        }
+        break;
+      case "getCurrentSound":
+        if (data.value && data.value.title) {
+          var artist = data.value.user ? data.value.user.username : "";
+          nowPlaying.textContent = artist ? artist + " — " + data.value.title : data.value.title;
+        }
+        break;
+      case "sound":
+        if (data.value && data.value.title) {
+          var artist = data.value.user ? data.value.user.username : "";
+          nowPlaying.textContent = artist ? artist + " — " + data.value.title : data.value.title;
+        }
+        isPlaying = true;
+        setPauseIcon();
         break;
       case "error":
         nowPlaying.textContent = "Error al reproducir";
@@ -433,16 +464,36 @@
     }
   });
 
+  var isPlaying = false;
+
   playPauseBtn.addEventListener("click", function () {
-    scPostMessage("toggle");
+    if (!scCurrentUrl) return;
+    if (!scWidgetFrame) {
+      isPlaying = true;
+      setPauseIcon();
+      showSoundCloudUI(scCurrentUrl, true);
+      return;
+    }
+    if (isPlaying) {
+      isPlaying = false;
+      setPlayIcon();
+      scPostMessage("pause");
+    } else {
+      isPlaying = true;
+      setPauseIcon();
+      scPostMessage("play");
+      scPostMessage("getCurrentSound");
+    }
   });
 
   prevBtn.addEventListener("click", function () {
     scPostMessage("prev");
+    setTimeout(function () { scPostMessage("getCurrentSound"); }, 500);
   });
 
   nextBtn.addEventListener("click", function () {
     scPostMessage("next");
+    setTimeout(function () { scPostMessage("getCurrentSound"); }, 500);
   });
 
   volumeSlider.addEventListener("input", function () {
@@ -458,6 +509,12 @@
     if (!url) return;
     if (isSoundCloudUrl(url)) {
       musicLinkInput.value = "";
+      if (isPlaying) {
+        scPostMessage("pause");
+        isPlaying = false;
+        setPlayIcon();
+      }
+      scCurrentUrl = url;
       showSoundCloudUI(url, true);
       return;
     }
@@ -470,7 +527,9 @@
   });
 
   updateVolumePct(Number(volumeSlider.value));
-  showSoundCloudUI(DEFAULT_SC_URL, true);
+  scCurrentUrl = DEFAULT_SC_URL;
+  transportRow.hidden = false;
+  volumeRow.hidden = false;
 
   /* ---- Racha diaria ---- */
 
