@@ -344,10 +344,6 @@
   var nowPlaying = document.getElementById("now-playing");
   var queueInfo = document.getElementById("queue-info");
 
-  var scWidget = null;
-  var scWidgetReady = false;
-  var scWidgetInited = false;
-
   var DEFAULT_SC_URL = "https://soundcloud.com/luvemenot/sets/lofi-pomodoro-study-session";
 
   var svgPlay = '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
@@ -356,152 +352,22 @@
   function setPlayIcon() { playPauseBtn.innerHTML = svgPlay; }
   function setPauseIcon() { playPauseBtn.innerHTML = svgPause; }
 
-  /* ---- Detección de URLs ---- */
-
   function isSoundCloudUrl(url) {
     return /soundcloud\.com\/[^\s]+/.test(url);
-  }
-
-  /* ---- Capa visual ---- */
-
-  function showLayer(layer) {
-    [playerEmptyState, scEmbedWrap].forEach(function (el) {
-      if (el === layer) {
-        el.classList.remove("stage-hidden");
-      } else {
-        el.classList.add("stage-hidden");
-      }
-    });
   }
 
   function updateVolumePct(v) {
     volumePct.textContent = v + "%";
   }
 
-  /* ---- SoundCloud ---- */
+  /* ---- SoundCloud via postMessage ---- */
 
-  var scApiLoading = false;
-  var scApiLoaded = false;
-
-  function loadScApi(cb) {
-    if (scApiLoaded && window.SC && window.SC.Widget) {
-      cb();
-      return;
-    }
-    if (scApiLoading) {
-      var wait = setInterval(function () {
-        if (scApiLoaded) {
-          clearInterval(wait);
-          cb();
-        }
-      }, 100);
-      return;
-    }
-    scApiLoading = true;
-    var tag = document.createElement("script");
-    tag.src = "https://w.soundcloud.com/player/api.js";
-    tag.onload = function () {
-      var attempts = 0;
-      var check = setInterval(function () {
-        attempts++;
-        if (window.SC && window.SC.Widget && typeof SC.Widget === "function") {
-          clearInterval(check);
-          scApiLoaded = true;
-          scApiLoading = false;
-          cb();
-        } else if (attempts > 50) {
-          clearInterval(check);
-          scApiLoading = false;
-          cb();
-        }
-      }, 100);
-    };
-    tag.onerror = function () {
-      scApiLoading = false;
-      cb();
-    };
-    document.body.appendChild(tag);
-  }
-
-  function showSoundCloudUI(url, autoPlay) {
-    transportRow.hidden = false;
-    volumeRow.hidden = false;
-    queueInfo.textContent = "";
-    setPlayIcon();
-    nowPlaying.textContent = "Cargando reproductor...";
-
-    loadScApi(function () {
-      showPlayerFrame(url, autoPlay);
-    });
-  }
-
-  function showPlayerFrame(url, autoPlay) {
-    var wrap = scEmbedWrap;
-    wrap.innerHTML = "";
-
-    var frame = document.createElement("iframe");
-    frame.title = "Reproductor de SoundCloud";
-    frame.scrolling = "no";
-    frame.frameBorder = "no";
-    frame.allow = "autoplay; encrypted-media";
-    frame.style.cssText = "width:100%;height:100%;border:none;";
-    wrap.appendChild(frame);
-    scWidgetFrame = frame;
-    wrap.classList.remove("stage-hidden");
-
-    if (window.SC && window.SC.Widget && typeof SC.Widget === "function") {
-      bindWidget(frame, autoPlay);
-    } else {
-      frame.onload = function () {
-        nowPlaying.textContent = "Reproductor listo (controles del reproductor)";
-      };
-    }
-    frame.src = buildEmbedUrl(url, autoPlay);
-  }
-
-  function bindWidget(frame, shouldAutoPlay) {
+  function scPostMessage(method, value) {
+    if (!scWidgetFrame || !scWidgetFrame.contentWindow) return;
     try {
-      var w = SC.Widget(frame);
-      scWidget = w;
-      scWidgetReady = true;
-      scWidgetInited = true;
-
-      w.bind(SC.Widget.Events.READY, function () {
-        w.setVolume(Number(volumeSlider.value));
-        updateVolumePct(Number(volumeSlider.value));
-        if (shouldAutoPlay) {
-          w.play();
-        }
-      });
-
-      w.bind(SC.Widget.Events.PLAY, function () {
-        setPauseIcon();
-        w.getCurrentSound(function (sound) {
-          if (sound) {
-            var artist = sound.user ? sound.user.username : "";
-            var title = sound.title || "";
-            nowPlaying.textContent = artist
-              ? artist + " - " + title
-              : title;
-          }
-        });
-      });
-
-      w.bind(SC.Widget.Events.PAUSE, function () {
-        setPlayIcon();
-      });
-
-      w.bind(SC.Widget.Events.FINISH, function () {
-        setPlayIcon();
-      });
-
-      w.bind(SC.Widget.Events.ERROR, function () {
-        nowPlaying.textContent = "Error al reproducir";
-        setPlayIcon();
-      });
-    } catch (e) {
-      nowPlaying.textContent = "Reproductor listo (controles del reproductor)";
-    }
+      var msg = JSON.stringify({ method: method, value: value });
+      scWidgetFrame.contentWindow.postMessage(msg, "https://w.soundcloud.com");
+    } catch (e) { /* ignore */ }
   }
 
   function buildEmbedUrl(u, autoPlay) {
@@ -515,52 +381,74 @@
     );
   }
 
-  function scPostMessage(method, data) {
-    if (!scWidgetFrame || !scWidgetFrame.contentWindow) return;
-    var msg = { event: "command", method: method };
-    for (var key in data) {
-      if (data.hasOwnProperty(key)) {
-        msg[key] = data[key];
-      }
-    }
-    try {
-      scWidgetFrame.contentWindow.postMessage(msg, "https://w.soundcloud.com");
-    } catch (e) {
-      /* ignore */
-    }
+  function showSoundCloudUI(url, autoPlay) {
+    transportRow.hidden = false;
+    volumeRow.hidden = false;
+    queueInfo.textContent = "";
+    setPlayIcon();
+    nowPlaying.textContent = "Cargando reproductor...";
+
+    var wrap = scEmbedWrap;
+    wrap.innerHTML = "";
+
+    var frame = document.createElement("iframe");
+    frame.title = "Reproductor de SoundCloud";
+    frame.scrolling = "no";
+    frame.frameBorder = "no";
+    frame.style.cssText = "width:100%;height:100%;border:none;";
+    wrap.appendChild(frame);
+    scWidgetFrame = frame;
+    wrap.classList.remove("stage-hidden");
+    playerEmptyState.classList.add("stage-hidden");
+
+    frame.src = buildEmbedUrl(url, autoPlay);
+
+    frame.addEventListener("load", function () {
+      nowPlaying.textContent = "Reproductor listo";
+      scPostMessage("setVolume", Number(volumeSlider.value));
+      updateVolumePct(Number(volumeSlider.value));
+    });
   }
 
-  playPauseBtn.addEventListener("click", function () {
-    if (scWidget && scWidgetReady) {
-      scWidget.isPaused(function (paused) {
-        if (paused) { scWidget.play(); } else { scWidget.pause(); }
-      });
-      return;
+  window.addEventListener("message", function (e) {
+    if (!scWidgetFrame || e.source !== scWidgetFrame.contentWindow) return;
+    var data;
+    try { data = JSON.parse(e.data); } catch (err) { return; }
+    if (!data || !data.method) return;
+    switch (data.method) {
+      case "play":
+        setPauseIcon();
+        break;
+      case "pause":
+      case "finish":
+        setPlayIcon();
+        break;
+      case "ready":
+        scPostMessage("setVolume", Number(volumeSlider.value));
+        break;
+      case "error":
+        nowPlaying.textContent = "Error al reproducir";
+        setPlayIcon();
+        break;
     }
-    if (scWidgetReady) return;
-    scPostMessage("toggle", {});
+  });
+
+  playPauseBtn.addEventListener("click", function () {
+    scPostMessage("toggle");
   });
 
   prevBtn.addEventListener("click", function () {
-    if (scWidget && scWidgetReady) { scWidget.prev(); return; }
-    if (scWidgetReady) return;
-    scPostMessage("prev", {});
+    scPostMessage("prev");
   });
 
   nextBtn.addEventListener("click", function () {
-    if (scWidget && scWidgetReady) { scWidget.next(); return; }
-    if (scWidgetReady) return;
-    scPostMessage("next", {});
+    scPostMessage("next");
   });
 
   volumeSlider.addEventListener("input", function () {
     var v = Number(volumeSlider.value);
     updateVolumePct(v);
-    if (scWidget && scWidgetReady) {
-      scWidget.setVolume(v);
-      return;
-    }
-    scPostMessage("setVolume", { volume: v });
+    scPostMessage("setVolume", v);
   });
 
   /* ---- Manejador de enlaces ---- */
@@ -568,16 +456,12 @@
   function handleAddLink() {
     var url = musicLinkInput.value.trim();
     if (!url) return;
-
     if (isSoundCloudUrl(url)) {
       musicLinkInput.value = "";
       showSoundCloudUI(url, true);
       return;
     }
-
-    window.alert(
-      "No reconozco ese enlace. Pega un link válido de SoundCloud.",
-    );
+    window.alert("No reconozco ese enlace. Pega un link válido de SoundCloud.");
   }
 
   musicAddBtn.addEventListener("click", handleAddLink);
@@ -586,7 +470,6 @@
   });
 
   updateVolumePct(Number(volumeSlider.value));
-
   showSoundCloudUI(DEFAULT_SC_URL, true);
 
   /* ---- Racha diaria ---- */
