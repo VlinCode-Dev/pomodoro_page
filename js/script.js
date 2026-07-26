@@ -382,6 +382,7 @@
 
   var scApiLoaded = false;
   var scApiLoading = false;
+  var scApiLoadFailed = false;
 
   function loadScApi(cb) {
     if (scApiLoaded && window.SC && window.SC.Widget) {
@@ -398,30 +399,58 @@
       return;
     }
     scApiLoading = true;
-    var tag = document.createElement("script");
-    tag.src = "https://w.soundcloud.com/player/api.js";
-    tag.onload = function () {
-      scApiLoaded = true;
-      var wait = setInterval(function () {
-        if (window.SC && window.SC.Widget) {
-          clearInterval(wait);
+    var attempts = 0;
+    var maxAttempts = 3;
+
+    function tryLoad() {
+      attempts++;
+      var tag = document.createElement("script");
+      tag.src = "https://w.soundcloud.com/player/api.js";
+      tag.onload = function () {
+        var wait = setInterval(function () {
+          if (window.SC && window.SC.Widget) {
+            scApiLoaded = true;
+            scApiLoading = false;
+            clearInterval(wait);
+            cb();
+          } else if (attempts >= maxAttempts) {
+            scApiLoading = false;
+            scApiLoadFailed = true;
+            cb();
+          }
+        }, 100);
+      };
+      tag.onerror = function () {
+        if (attempts >= maxAttempts) {
+          scApiLoading = false;
+          scApiLoadFailed = true;
           cb();
+        } else {
+          tryLoad();
         }
-      }, 100);
-    };
-    tag.onerror = function () {
-      scApiLoading = false;
-      nowPlaying.textContent = "Error: no se pudo cargar la API de SoundCloud";
-    };
-    document.body.appendChild(tag);
+      };
+      document.body.appendChild(tag);
+    }
+
+    tryLoad();
   }
 
-  function showSoundCloudUI(url, autoPlay) {
+function showSoundCloudUI(url, autoPlay) {
     transportRow.hidden = false;
     volumeRow.hidden = false;
     queueInfo.textContent = "";
     setPlayIcon();
-    nowPlaying.textContent = "Cargando reproductor...";
+
+    function buildEmbedUrl(u, autoPlay) {
+      return (
+        "https://w.soundcloud.com/player/" +
+        "?url=" + encodeURIComponent(u) +
+        "&auto_play=" + (autoPlay ? "true" : "false") +
+        "&show_artwork=false" +
+        "&show_user=false" +
+        "&show_reposts=false"
+      );
+    }
 
     function bindAllEvents(widget) {
       widget.bind(SC.Widget.Events.PLAY, function () {
@@ -448,82 +477,9 @@
       });
     }
 
-      loadScApi(function () {
-      nowPlaying.textContent = "Conectando con SoundCloud...";
-
-      function buildEmbedUrl(u, autoPlay) {
-        return (
-          "https://w.soundcloud.com/player/" +
-          "?url=" + encodeURIComponent(u) +
-          "&auto_play=" + (autoPlay ? "true" : "false") +
-          "&show_artwork=false" +
-          "&show_user=false" +
-          "&show_reposts=false"
-        );
-      }
-
-      function initWidget(frame, shouldAutoPlay) {
-        nowPlaying.textContent = "Inicializando widget...";
-        try {
-          var w = SC.Widget(frame);
-          w.bind(SC.Widget.Events.READY, function () {
-            scWidget = w;
-            scWidgetReady = true;
-            scWidgetInited = true;
-            w.setVolume(Number(volumeSlider.value));
-            updateVolumePct(Number(volumeSlider.value));
-            bindAllEvents(w);
-            if (shouldAutoPlay) {
-              w.play();
-            }
-          });
-        } catch (e) {
-          nowPlaying.textContent = "Error: " + e.message;
-        }
-      }
-
-       if (scWidget && scWidgetInited && scWidgetFrame) {
-        nowPlaying.textContent = "Deteniendo reproductor...";
-        try { scWidget.pause(); } catch (e) { /* ignore */ }
-        
-        scWidget = null;
-        scWidgetReady = false;
-        scWidgetInited = false;
-        
-        var oldFrame = scWidgetFrame;
-        oldFrame.src = "about:blank";
-        
-        setTimeout(function () {
-          try { oldFrame.parentNode.removeChild(oldFrame); } catch (e) { /* ignore */ }
-          
-          var wrap = document.getElementById("sc-embed-wrap");
-          wrap.innerHTML = "";
-          
-          var newFrame = document.createElement("iframe");
-          newFrame.title = "Reproductor de SoundCloud";
-          newFrame.scrolling = "no";
-          newFrame.frameBorder = "no";
-          newFrame.allow = "autoplay";
-          newFrame.style.cssText = "width:100%;height:100%;border:none;";
-          wrap.appendChild(newFrame);
-          scWidgetFrame = newFrame;
-          
-          wrap.classList.remove("stage-hidden");
-          
-          nowPlaying.textContent = "Cargando nueva playlist...";
-          
-          newFrame.onload = function () {
-            initWidget(newFrame, autoPlay);
-          };
-          
-          newFrame.src = buildEmbedUrl(url, autoPlay);
-        }, 300);
-        return;
-      }
-
+    function createNewIframe(src) {
       var wrap = document.getElementById("sc-embed-wrap");
       wrap.innerHTML = "";
-
       var frame = document.createElement("iframe");
       frame.title = "Reproductor de SoundCloud";
       frame.scrolling = "no";
@@ -532,36 +488,124 @@
       frame.style.cssText = "width:100%;height:100%;border:none;";
       wrap.appendChild(frame);
       scWidgetFrame = frame;
-
       wrap.classList.remove("stage-hidden");
+      return frame;
+    }
 
+    function initWidget(frame, shouldAutoPlay) {
+      nowPlaying.textContent = "Inicializando widget...";
+      try {
+        var w = SC.Widget(frame);
+        w.bind(SC.Widget.Events.READY, function () {
+          scWidget = w;
+          scWidgetReady = true;
+          scWidgetInited = true;
+          w.setVolume(Number(volumeSlider.value));
+          updateVolumePct(Number(volumeSlider.value));
+          bindAllEvents(w);
+          if (shouldAutoPlay) {
+            w.play();
+          }
+        });
+      } catch (e) {
+        nowPlaying.textContent = "Error: " + e.message;
+      }
+    }
+
+    function switchViaPostMessage(newUrl, shouldAutoPlay) {
+      nowPlaying.textContent = "Cambiando playlist...";
+      try {
+        scWidgetFrame.contentWindow.postMessage(
+          {
+            event: "command",
+            method: "load",
+            url: newUrl,
+            autoPlay: shouldAutoPlay,
+          },
+          "https://w.soundcloud.com"
+        );
+      } catch (e) {
+        nowPlaying.textContent = "Error al cambiar la URL";
+      }
+    }
+
+    function setupIframe(src) {
+      nowPlaying.textContent = "Cargando reproductor...";
+      var frame;
+      if (scWidgetFrame && scWidgetFrame.parentNode) {
+        frame = scWidgetFrame;
+        frame.src = src;
+      } else {
+        frame = createNewIframe(src);
+      }
       frame.onload = function () {
-        initWidget(frame, autoPlay);
+        if (scApiLoaded && window.SC && window.SC.Widget) {
+          initWidget(frame, autoPlay);
+        } else {
+          nowPlaying.textContent = url
+            ? "Reproductor listo (controles del reproductor)"
+            : "Nada sonando todavía";
+        }
       };
+    }
 
-      frame.src = buildEmbedUrl(url, false);
+    loadScApi(function () {
+      nowPlaying.textContent = "Cargando reproductor...";
+
+      if (scWidget && scWidgetInited && scWidgetFrame && scWidgetFrame.parentNode) {
+        switchViaPostMessage(url, autoPlay);
+        return;
+      }
+
+      if (scApiLoadFailed || !(window.SC && window.SC.Widget)) {
+        setupIframe(buildEmbedUrl(url, autoPlay));
+        return;
+      }
+
+      var src = buildEmbedUrl(url, autoPlay);
+      createNewIframe(src);
+      scWidgetFrame.onload = function () {
+        initWidget(scWidgetFrame, autoPlay);
+      };
     });
   }
 
-  playPauseBtn.addEventListener("click", function () {
-    if (!scWidget || !scWidgetReady) return;
-    scWidget.isPaused(function (paused) {
-      if (paused) {
-        scWidget.play();
-      } else {
-        scWidget.pause();
+  function scPostMessage(method, data) {
+    if (!scWidgetFrame || !scWidgetFrame.contentWindow) return;
+    var msg = { event: "command", method: method };
+    for (var key in data) {
+      if (data.hasOwnProperty(key)) {
+        msg[key] = data[key];
       }
-    });
+    }
+    try {
+      scWidgetFrame.contentWindow.postMessage(msg, "https://w.soundcloud.com");
+    } catch (e) {
+      /* ignore */
+    }
+  }
+
+  playPauseBtn.addEventListener("click", function () {
+    if (scWidget && scWidgetReady) {
+      scWidget.isPaused(function (paused) {
+        if (paused) { scWidget.play(); } else { scWidget.pause(); }
+      });
+      return;
+    }
+    if (scWidgetReady) return;
+    scPostMessage("toggle", {});
   });
 
   prevBtn.addEventListener("click", function () {
-    if (!scWidget || !scWidgetReady) return;
-    scWidget.prev();
+    if (scWidget && scWidgetReady) { scWidget.prev(); return; }
+    if (scWidgetReady) return;
+    scPostMessage("prev", {});
   });
 
   nextBtn.addEventListener("click", function () {
-    if (!scWidget || !scWidgetReady) return;
-    scWidget.next();
+    if (scWidget && scWidgetReady) { scWidget.next(); return; }
+    if (scWidgetReady) return;
+    scPostMessage("next", {});
   });
 
   volumeSlider.addEventListener("input", function () {
@@ -569,7 +613,9 @@
     updateVolumePct(v);
     if (scWidget && scWidgetReady) {
       scWidget.setVolume(v);
+      return;
     }
+    scPostMessage("setVolume", { volume: v });
   });
 
   /* ---- Manejador de enlaces ---- */

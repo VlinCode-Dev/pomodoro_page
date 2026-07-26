@@ -4,6 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>VC Pomodoro</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ff66cc'><path d='M12 2C8.13 2 5 5.13 5 9c0 2.76 2.24 5 5 5h1v1a3 3 0 0 0 6 0v-1h1c2.76 0 5-2.24 5-5 0-3.87-3.13-7-7-7zm0 2c1.66 0 3 1.34 3 3 0 1.66-1.34 3-3 3-1.66 0-3-1.34-3-3 0-1.66 1.34-3 3-3zm0 10c-2.76 0-5 2.24-5 5v2c0 0.55 0.45 1 1 1h8c0.55 0 1-0.45 1-1v-2c0-2.76-2.24-5-5-5z'/></svg>"
+    />
+    <link
+      rel="apple-touch-icon"
+      sizes="180x180"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180' fill='%23ff66cc'><path d='M90 2C40.73 2 2 40.73 2 90s38.73 88 88 88 88-38.73 88-88S139.27 2 90 2zm0 30a25 25 0 0 1 0 50 25 25 0 0 1 0-50zm0 90a60 60 0 0 0 60-60 60 60 0 0 0-60 60z'/></svg>"
+    />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -20,7 +30,10 @@
         <span class="streak-count" id="streak-count">0</span>
       </div>
       <header class="site-header">
-        <h1>vlincode <span>Pomodoro</span></h1>
+        <div class="logo-row">
+          <div class="tomato-logo"></div>
+          <h1>vlincode <span>Pomodoro</span></h1>
+        </div>
         <p class="tagline">enfócate · explora · descansa</p>
       </header>
 
@@ -258,7 +271,10 @@
       </main>
 
       <footer class="site-footer">
-        <p>Desarrollado con ❤️ por <strong>vlincode</strong></p>
+        <p>
+          Desarrollado con ❤️ por
+          <a href="https://vlincode.com/" target="_blank" rel="noopener">vlincode</a>
+        </p>
       </footer>
     </div>
 
