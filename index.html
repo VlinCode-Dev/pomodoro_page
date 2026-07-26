@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VC Pomodoro</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/styles.css" />
+  </head>
+  <body>
+    <div class="spotlight" id="spotlight"></div>
+    <div class="app-shell">
+      <div class="streak-widget" id="streak-widget" title="Racha diaria">
+        <span class="streak-icon">🔥</span>
+        <span class="streak-count" id="streak-count">0</span>
+      </div>
+      <header class="site-header">
+        <h1>vlincode <span>Pomodoro</span></h1>
+        <p class="tagline">enfócate · explora · descansa</p>
+      </header>
+
+      <main>
+        <div class="top-row">
+          <!-- TIMER CARD -->
+          <section class="card timer-card" id="timer-card" data-mode="focus">
+            <div class="card-header">
+              <h2>Timer</h2>
+            </div>
+            <div class="ticket-top-row">
+              <span class="eyebrow" id="mode-label">MODO: ENFOQUE</span>
+              <span class="eyebrow eyebrow-right" id="cycle-label"
+                >CICLO 1/4</span
+              >
+            </div>
+
+            <div class="timer-display" id="timer-display" aria-live="polite">
+              <span class="flap" id="digit-m1">2</span
+              ><span class="flap" id="digit-m2">5</span>
+              <span class="colon">:</span>
+              <span class="flap" id="digit-s1">0</span
+              ><span class="flap" id="digit-s2">0</span>
+            </div>
+
+            <div class="runway" aria-hidden="true">
+              <div class="runway-track"></div>
+              <div class="runway-plane" id="runway-plane"></div>
+            </div>
+            <div class="runway-labels" aria-hidden="true">
+              <span>0:00</span>
+              <span id="runway-end-label">25:00</span>
+            </div>
+
+            <div class="ticket-divider">
+              <span class="notch"></span>
+              <span class="dash-line"></span>
+              <span class="notch"></span>
+            </div>
+
+            <div class="controls-row">
+              <button class="btn btn-primary" id="startpause-btn" type="button">
+                Iniciar
+              </button>
+              <button
+                class="btn btn-icon"
+                id="reset-btn"
+                type="button"
+                title="Reiniciar"
+                aria-label="Reiniciar"
+              >
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                  <path d="M3 3v5h5" />
+                </svg>
+              </button>
+              <button
+                class="btn btn-icon"
+                id="mute-btn"
+                type="button"
+                title="Silenciar alarma"
+                aria-label="Silenciar alarma"
+              >
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                </svg>
+              </button>
+              <button
+                class="btn btn-icon"
+                id="settings-btn"
+                type="button"
+                title="Configuración"
+                aria-label="Configuración"
+              >
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <circle cx="12" cy="12" r="3" />
+                  <path
+                    d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"
+                  />
+                </svg>
+              </button>
+            </div>
+          </section>
+
+          <!-- MUSIC CARD -->
+          <section class="card music-card">
+            <div class="card-header">
+              <h2>Música</h2>
+            </div>
+            <div class="music-input-row">
+              <input
+                type="text"
+                id="music-link-input"
+                placeholder="Pega un enlace de SoundCloud..."
+              />
+              <button class="btn btn-primary" id="music-add-btn" type="button">
+                Reproducir
+              </button>
+            </div>
+
+            <div class="player-stage" id="player-stage">
+              <div class="stage-layer" id="player-empty-state">
+                <p>Pega un enlace para empezar a sonar</p>
+              </div>
+              <div class="stage-layer stage-hidden" id="sc-embed-wrap">
+                <iframe
+                  id="sc-widget"
+                  src=""
+                  title="Reproductor de SoundCloud"
+                  scrolling="no"
+                  frameborder="no"
+                  allow="autoplay"
+                ></iframe>
+              </div>
+            </div>
+
+            <div class="transport-row" id="transport-row">
+              <button
+                class="btn btn-icon"
+                id="prev-btn"
+                type="button"
+                title="Anterior"
+                aria-label="Canción anterior"
+              >
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                >
+                  <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z" />
+                </svg>
+              </button>
+              <button
+                class="btn btn-primary btn-round"
+                id="playpause-btn"
+                type="button"
+                title="Reproducir o pausar"
+                aria-label="Reproducir o pausar"
+              >
+                <svg
+                  width="22"
+                  height="22"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                >
+                  <path d="M8 5v14l11-7z" />
+                </svg>
+              </button>
+              <button
+                class="btn btn-icon"
+                id="next-btn"
+                type="button"
+                title="Siguiente"
+                aria-label="Siguiente canción"
+              >
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                >
+                  <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="volume-row" id="volume-row">
+              <span class="volume-pct" id="volume-pct">70%</span>
+              <input
+                type="range"
+                id="volume-slider"
+                min="0"
+                max="100"
+                value="70"
+                aria-label="Volumen"
+              />
+            </div>
+
+            <p class="now-playing" id="now-playing">Nada sonando todavía</p>
+            <p class="queue-info" id="queue-info"></p>
+          </section>
+        </div>
+
+        <!-- TASKS CARD -->
+        <section class="card tasks-card">
+          <div class="card-header">
+            <h2>Tareas</h2>
+          </div>
+          <div class="task-input-row">
+            <input
+              type="text"
+              id="task-input"
+              placeholder="¿Qué necesitas hacer en este viaje?"
+              maxlength="140"
+            />
+            <button class="btn btn-primary" id="task-add-btn" type="button">
+              Añadir
+            </button>
+          </div>
+          <ul class="task-list" id="task-list"></ul>
+          <p class="empty-state" id="task-empty">
+            Aún no tienes tareas para este viaje. ¡Añade la primera!
+          </p>
+        </section>
+      </main>
+
+      <footer class="site-footer">
+        <p>Desarrollado con ❤️ por <strong>vlincode</strong></p>
+      </footer>
+    </div>
+
+    <!-- SETTINGS MODAL -->
+    <div class="overlay" id="settings-overlay" hidden>
+      <div
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-title"
+      >
+        <h3 id="settings-title">Configuración del reloj</h3>
+        <div class="field-row">
+          <label for="input-focus">Enfoque (min)</label>
+          <input type="number" id="input-focus" min="1" max="180" value="25" />
+        </div>
+        <div class="field-row">
+          <label for="input-short">Descanso corto (min)</label>
+          <input type="number" id="input-short" min="1" max="90" value="5" />
+        </div>
+        <div class="field-row">
+          <label for="input-long">Descanso largo (min)</label>
+          <input type="number" id="input-long" min="1" max="120" value="15" />
+        </div>
+        <div class="field-row">
+          <label for="input-cycles">Ciclos antes del descanso largo</label>
+          <input type="number" id="input-cycles" min="1" max="12" value="4" />
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-ghost" id="settings-cancel" type="button">
+            Cancelar
+          </button>
+          <button class="btn btn-primary" id="settings-save" type="button">
+            Guardar
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <script src="js/script.js"></script>
+  </body>
+</html>
