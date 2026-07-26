@@ -443,7 +443,7 @@
     frame.title = "Reproductor de SoundCloud";
     frame.scrolling = "no";
     frame.frameBorder = "no";
-    frame.allow = "autoplay";
+    frame.allow = "autoplay; encrypted-media";
     frame.style.cssText = "width:100%;height:100%;border:none;";
     wrap.appendChild(frame);
     scWidgetFrame = frame;
