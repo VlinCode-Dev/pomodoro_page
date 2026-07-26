@@ -803,15 +803,15 @@ main > .tasks-card {
 #sc-embed-wrap {
   position: absolute;
   left: -9999px;
-  width: 1px;
-  height: 1px;
+  width: 300px;
+  height: 166px;
   overflow: hidden;
   opacity: 0;
   pointer-events: none;
 }
 #sc-embed-wrap iframe {
-  width: 1px;
-  height: 1px;
+  width: 300px;
+  height: 166px;
   border: none;
 }
 

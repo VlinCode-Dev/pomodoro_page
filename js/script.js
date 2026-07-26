@@ -431,17 +431,11 @@
     nowPlaying.textContent = "Cargando reproductor...";
 
     loadScApi(function () {
-      if (window.SC && window.SC.Widget && typeof SC.Widget === "function") {
-        initScWidget(url, autoPlay);
-      } else {
-        createIframe(url, autoPlay);
-      }
+      showPlayerFrame(url, autoPlay);
     });
   }
 
-  function initScWidget(url, autoPlay) {
-    nowPlaying.textContent = "Cargando reproductor...";
-
+  function showPlayerFrame(url, autoPlay) {
     var wrap = scEmbedWrap;
     wrap.innerHTML = "";
 
@@ -451,16 +445,21 @@
     frame.frameBorder = "no";
     frame.allow = "autoplay";
     frame.style.cssText = "width:100%;height:100%;border:none;";
-    frame.src = buildEmbedUrl(url, autoPlay);
     wrap.appendChild(frame);
     scWidgetFrame = frame;
     wrap.classList.remove("stage-hidden");
 
-    initSCWidgetInstance(frame, autoPlay);
+    if (window.SC && window.SC.Widget && typeof SC.Widget === "function") {
+      bindWidget(frame, autoPlay);
+    } else {
+      frame.onload = function () {
+        nowPlaying.textContent = "Reproductor listo (controles del reproductor)";
+      };
+    }
+    frame.src = buildEmbedUrl(url, autoPlay);
   }
 
-  function initSCWidgetInstance(frame, shouldAutoPlay) {
-    nowPlaying.textContent = "Cargando reproductor...";
+  function bindWidget(frame, shouldAutoPlay) {
     try {
       var w = SC.Widget(frame);
       scWidget = w;
@@ -501,36 +500,8 @@
         setPlayIcon();
       });
     } catch (e) {
-      nowPlaying.textContent = "Error al inicializar widget: " + e.message;
-      createIframe(undefined, shouldAutoPlay);
+      nowPlaying.textContent = "Reproductor listo (controles del reproductor)";
     }
-  }
-
-  function createIframe(src, autoPlay) {
-    transportRow.hidden = false;
-    volumeRow.hidden = false;
-    queueInfo.textContent = "";
-    setPlayIcon();
-
-    var wrap = scEmbedWrap;
-    wrap.innerHTML = "";
-
-    var frame = document.createElement("iframe");
-    frame.id = "sc-widget";
-    frame.title = "Reproductor de SoundCloud";
-    frame.scrolling = "no";
-    frame.frameBorder = "no";
-    frame.allow = "autoplay";
-    frame.style.cssText = "width:100%;height:100%;border:none;";
-    wrap.appendChild(frame);
-    scWidgetFrame = frame;
-    wrap.classList.remove("stage-hidden");
-
-    nowPlaying.textContent = src
-      ? "Reproductor listo (controles del reproductor)"
-      : "Nada sonando todavía";
-
-    frame.src = buildEmbedUrl(src, autoPlay);
   }
 
   function buildEmbedUrl(u, autoPlay) {
