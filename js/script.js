@@ -327,13 +327,12 @@
   renderTasks();
 
   /* =====================================================
-       MÚSICA - SoundCloud
+       MÚSICA - SoundCloud (SC.Widget API)
        ===================================================== */
   var musicLinkInput = document.getElementById("music-link-input");
   var musicAddBtn = document.getElementById("music-add-btn");
   var playerEmptyState = document.getElementById("player-empty-state");
   var scEmbedWrap = document.getElementById("sc-embed-wrap");
-  var scWidgetFrame = null;
   var transportRow = document.getElementById("transport-row");
   var volumeRow = document.getElementById("volume-row");
   var prevBtn = document.getElementById("prev-btn");
@@ -360,15 +359,9 @@
     volumePct.textContent = v + "%";
   }
 
-  /* ---- SoundCloud via postMessage ---- */
-
-  function scPostMessage(method, value) {
-    if (!scWidgetFrame || !scWidgetFrame.contentWindow) return;
-    try {
-      var msg = JSON.stringify({ method: method, value: value });
-      scWidgetFrame.contentWindow.postMessage(msg, "*");
-    } catch (e) { /* ignore */ }
-  }
+  var scCurrentUrl = null;
+  var scWidget = null;
+  var isPlaying = false;
 
   function buildEmbedUrl(u, autoPlay) {
     return (
@@ -381,17 +374,11 @@
     );
   }
 
-  var scCurrentUrl = null;
-  var widgetReady = false;
-  var scPendingAutoPlay = false;
-
   function showSoundCloudUI(url, autoPlay) {
     transportRow.hidden = false;
     volumeRow.hidden = false;
     queueInfo.textContent = "";
     scCurrentUrl = url;
-    widgetReady = false;
-    scPendingAutoPlay = autoPlay;
 
     var wrap = scEmbedWrap;
     wrap.innerHTML = "";
@@ -405,101 +392,89 @@
     }
     frame.style.cssText = "width:100%;height:100%;border:none;";
     wrap.appendChild(frame);
-    scWidgetFrame = frame;
     wrap.classList.remove("stage-hidden");
     playerEmptyState.classList.add("stage-hidden");
 
     frame.src = buildEmbedUrl(url, autoPlay);
 
     frame.addEventListener("load", function () {
-      scPostMessage("setVolume", Number(volumeSlider.value));
-      updateVolumePct(Number(volumeSlider.value));
+      initSCWidget(frame);
     });
   }
 
-  window.addEventListener("message", function (e) {
-    if (e.origin.indexOf("soundcloud.com") === -1) return;
-    var data;
-    try { data = JSON.parse(e.data); } catch (err) { return; }
-    if (!data || !data.method) return;
-    switch (data.method) {
-      case "play":
-        isPlaying = true;
-        setPauseIcon();
-        scPostMessage("getCurrentSound");
-        break;
-      case "pause":
-      case "finish":
-        isPlaying = false;
-        setPlayIcon();
-        break;
-      case "ready":
-        widgetReady = true;
-        nowPlaying.textContent = "Reproductor listo";
-        scPostMessage("setVolume", Number(volumeSlider.value));
-        if (scPendingAutoPlay) {
-          isPlaying = true;
-          setPauseIcon();
-          scPostMessage("getCurrentSound");
-        }
-        break;
-      case "getCurrentSound":
-        if (data.value && data.value.title) {
-          var artist = data.value.user ? data.value.user.username : "";
-          nowPlaying.textContent = artist ? artist + " — " + data.value.title : data.value.title;
-        }
-        break;
-      case "sound":
-        if (data.value && data.value.title) {
-          var artist = data.value.user ? data.value.user.username : "";
-          nowPlaying.textContent = artist ? artist + " — " + data.value.title : data.value.title;
-        }
-        isPlaying = true;
-        setPauseIcon();
-        break;
-      case "error":
-        nowPlaying.textContent = "Error al reproducir";
-        setPlayIcon();
-        break;
+  function initSCWidget(frame) {
+    if (typeof SC === "undefined" || !SC.Widget) {
+      nowPlaying.textContent = "Error: API de SoundCloud no cargó";
+      return;
     }
-  });
 
-  var isPlaying = false;
+    scWidget = SC.Widget(frame);
+
+    scWidget.bind(SC.Widget.Events.READY, function () {
+      nowPlaying.textContent = "Reproductor listo";
+      scWidget.setVolume(Number(volumeSlider.value));
+      updateVolumePct(Number(volumeSlider.value));
+      updateTrackInfo();
+    });
+
+    scWidget.bind(SC.Widget.Events.PLAY, function () {
+      isPlaying = true;
+      setPauseIcon();
+      updateTrackInfo();
+    });
+
+    scWidget.bind(SC.Widget.Events.PAUSE, function () {
+      isPlaying = false;
+      setPlayIcon();
+    });
+
+    scWidget.bind(SC.Widget.Events.FINISH, function () {
+      isPlaying = false;
+      setPlayIcon();
+    });
+  }
+
+  function updateTrackInfo() {
+    if (!scWidget) return;
+    scWidget.getCurrentSound(function (sound) {
+      if (sound && sound.title) {
+        var artist = sound.user ? sound.user.username : "";
+        nowPlaying.textContent = artist ? artist + " — " + sound.title : sound.title;
+      }
+    });
+  }
 
   playPauseBtn.addEventListener("click", function () {
     if (!scCurrentUrl) return;
-    if (!scWidgetFrame) {
+    if (!scWidget) {
+      showSoundCloudUI(scCurrentUrl, true);
       isPlaying = true;
       setPauseIcon();
-      showSoundCloudUI(scCurrentUrl, true);
       return;
     }
     if (isPlaying) {
-      isPlaying = false;
-      setPlayIcon();
-      scPostMessage("pause");
+      scWidget.pause();
     } else {
-      isPlaying = true;
-      setPauseIcon();
-      scPostMessage("play");
-      scPostMessage("getCurrentSound");
+      scWidget.play();
     }
   });
 
   prevBtn.addEventListener("click", function () {
-    scPostMessage("prev");
-    setTimeout(function () { scPostMessage("getCurrentSound"); }, 500);
+    if (!scWidget) return;
+    scWidget.prev();
+    setTimeout(updateTrackInfo, 500);
   });
 
   nextBtn.addEventListener("click", function () {
-    scPostMessage("next");
-    setTimeout(function () { scPostMessage("getCurrentSound"); }, 500);
+    if (!scWidget) return;
+    scWidget.next();
+    setTimeout(updateTrackInfo, 500);
   });
 
   volumeSlider.addEventListener("input", function () {
     var v = Number(volumeSlider.value);
     updateVolumePct(v);
-    scPostMessage("setVolume", v);
+    if (scWidget) scWidget.setVolume(v);
   });
 
   /* ---- Manejador de enlaces ---- */
@@ -509,8 +484,8 @@
     if (!url) return;
     if (isSoundCloudUrl(url)) {
       musicLinkInput.value = "";
-      if (isPlaying) {
-        scPostMessage("pause");
+      if (isPlaying && scWidget) {
+        scWidget.pause();
         isPlaying = false;
         setPlayIcon();
       }
@@ -527,9 +502,7 @@
   });
 
   updateVolumePct(Number(volumeSlider.value));
-  scCurrentUrl = DEFAULT_SC_URL;
-  transportRow.hidden = false;
-  volumeRow.hidden = false;
+  showSoundCloudUI(DEFAULT_SC_URL, false);
 
   /* ---- Racha diaria ---- */
 
