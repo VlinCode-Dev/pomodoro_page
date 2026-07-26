@@ -380,23 +380,55 @@
 
   /* ---- SoundCloud ---- */
 
+  var scApiLoading = false;
+  var scApiLoaded = false;
+
+  function loadScApi(cb) {
+    if (scApiLoaded && window.SC && window.SC.Widget) {
+      cb();
+      return;
+    }
+    if (scApiLoading) {
+      var wait = setInterval(function () {
+        if (scApiLoaded) {
+          clearInterval(wait);
+          cb();
+        }
+      }, 100);
+      return;
+    }
+    scApiLoading = true;
+    var tag = document.createElement("script");
+    tag.src = "https://w.soundcloud.com/player/api.js";
+    tag.onload = function () {
+      var attempts = 0;
+      var check = setInterval(function () {
+        attempts++;
+        if (window.SC && window.SC.Widget && typeof SC.Widget === "function") {
+          clearInterval(check);
+          scApiLoaded = true;
+          scApiLoading = false;
+          cb();
+        } else if (attempts > 50) {
+          clearInterval(check);
+          scApiLoading = false;
+          cb();
+        }
+      }, 100);
+    };
+    tag.onerror = function () {
+      scApiLoading = false;
+      cb();
+    };
+    document.body.appendChild(tag);
+  }
+
   function showSoundCloudUI(url, autoPlay) {
     transportRow.hidden = false;
     volumeRow.hidden = false;
     queueInfo.textContent = "";
     setPlayIcon();
     nowPlaying.textContent = "Cargando reproductor...";
-
-    function buildEmbedUrl(u, autoPlay) {
-      return (
-        "https://w.soundcloud.com/player/" +
-        "?url=" + encodeURIComponent(u) +
-        "&auto_play=" + (autoPlay ? "true" : "false") +
-        "&show_artwork=false" +
-        "&show_user=false" +
-        "&show_reposts=false"
-      );
-    }
 
     loadScApi(function () {
       if (window.SC && window.SC.Widget && typeof SC.Widget === "function") {
@@ -410,10 +442,6 @@
   function initScWidget(url, autoPlay) {
     nowPlaying.textContent = "Cargando reproductor...";
 
-    if (scWidgetFrame.parentNode) {
-      scWidgetFrame.src = "about:blank";
-    }
-
     var wrap = scEmbedWrap;
     wrap.innerHTML = "";
 
@@ -423,6 +451,7 @@
     frame.frameBorder = "no";
     frame.allow = "autoplay";
     frame.style.cssText = "width:100%;height:100%;border:none;";
+    frame.src = buildEmbedUrl(url, autoPlay);
     wrap.appendChild(frame);
     scWidgetFrame = frame;
     wrap.classList.remove("stage-hidden");
@@ -434,9 +463,9 @@
     nowPlaying.textContent = "Cargando reproductor...";
     try {
       var w = SC.Widget(frame);
-      var scWidget = w;
-      var scWidgetReady = true;
-      var scWidgetInited = true;
+      scWidget = w;
+      scWidgetReady = true;
+      scWidgetInited = true;
 
       w.bind(SC.Widget.Events.READY, function () {
         w.setVolume(Number(volumeSlider.value));
