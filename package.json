@@ -5,5 +5,8 @@
   "scripts": {
     "dev": "python3 server.py",
     "start": "python3 server.py"
+  },
+  "dependencies": {
+    "@vercel/analytics": "^2.0.1"
   }
 }
